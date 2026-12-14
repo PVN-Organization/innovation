@@ -4,9 +4,13 @@ import { FormEvent, useCallback, useState } from "react";
 
 import { API_BASE } from "@/lib/api/client";
 import { submitInitiative as apiSubmit } from "@/lib/api/initiatives";
+import { isSupabaseMode } from "@/lib/dataSource";
+import { buildInitiativeDocxBlob, downloadBlob } from "@/lib/docx/browser";
 import type { AuthorEntry, FormState, Initiative } from "@/lib/types";
 
 export type AuthorMode = "solo" | "team";
+
+const DOCX_FILE_NAME = "sang-kien-preview.docx";
 
 const DEPARTMENTS = [
   "Cơ quan Kiểm tra Đảng ủy Tập đoàn",
@@ -289,7 +293,13 @@ export function useInitiativeForm({
       await apiSubmit(fd);
       await refreshInitiatives();
       setFormMessage("Đã gửi sáng kiến. Hồ sơ đã chuyển sang trạng thái Chờ duyệt.");
-    } catch {
+    } catch (err) {
+      // The offline fallback below only suits the API prototype; Supabase reports real errors.
+      if (isSupabaseMode) {
+        const reason = err instanceof Error ? err.message : "lỗi không xác định";
+        setFormMessage(`Không gửi được sáng kiến: ${reason}`);
+        return;
+      }
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
       addLocal({
@@ -434,6 +444,31 @@ export function useInitiativeForm({
   async function exportDocx() {
     const thoiGian = deriveThoiGian();
 
+    if (isSupabaseMode) {
+      try {
+        const blob = await buildInitiativeDocxBlob({
+          ten: form.ten,
+          linhVuc: form.linhVuc,
+          thoiGian,
+          lyDo: form.lyDo,
+          mucTieu: form.mucTieu,
+          thucTrang: form.thucTrang,
+          giaiPhap: form.giaiPhap,
+          cachThuc: form.cachThuc,
+          hieuQua: form.hieuQua,
+          tinhMoi: form.tinhMoi,
+          nhanRong: form.nhanRong,
+          authors: form.danhSachTacGia,
+          date: new Date(),
+        });
+        downloadBlob(blob, DOCX_FILE_NAME);
+        setFormMessage("Đã xuất file DOCX theo biểu mẫu thành công.");
+      } catch {
+        setFormMessage("Không thể tạo file DOCX. Vui lòng thử lại.");
+      }
+      return;
+    }
+
     const fd = new FormData();
     fd.append("ten", form.ten);
     fd.append("linhVuc", form.linhVuc);
@@ -460,13 +495,7 @@ export function useInitiativeForm({
         return;
       }
 
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "sang-kien-preview.docx";
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(await resp.blob(), DOCX_FILE_NAME);
       setFormMessage("Đã xuất file DOCX theo biểu mẫu thành công.");
     } catch {
       setFormMessage("Không thể kết nối server để xuất DOCX.");

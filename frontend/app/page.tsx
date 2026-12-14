@@ -7,10 +7,13 @@ import {
 } from "react";
 import type { ReactElement, ReactNode, SVGProps } from "react";
 
+import { LoginDialog } from "@/components/LoginDialog";
+import { UserManagement } from "@/components/UserManagement";
 import { useAuth } from "@/hooks/useAuth";
 import { useInitiativeForm, DEPARTMENTS } from "@/hooks/useInitiativeForm";
 import type { AuthorMode } from "@/hooks/useInitiativeForm";
 import { useInitiatives } from "@/hooks/useInitiatives";
+import { isSupabaseMode } from "@/lib/dataSource";
 import type { AuthorEntry, Field, FormState, Initiative, Status } from "@/lib/types";
 
 type Role = "guest" | "employee" | "admin";
@@ -184,7 +187,7 @@ function buildDonutGradient(fieldCounts: readonly (readonly [Field, number])[]) 
 }
 
 export default function Home() {
-  const { user: authUser } = useAuth();
+  const { user: authUser, loginWithPassword, logout: authLogout } = useAuth();
   const {
     initiatives,
     optimisticLike,
@@ -194,7 +197,9 @@ export default function Home() {
   } = useInitiatives();
 
   const [demoRole, setRole] = useState<Role>("guest");
-  const role: Role = authUser?.is_admin ? "admin" : authUser ? "employee" : demoRole;
+  // Supabase mode uses real local accounts; FastAPI mode keeps the prototype role switcher.
+  const fallbackRole: Role = isSupabaseMode ? "guest" : demoRole;
+  const role: Role = authUser?.is_admin ? "admin" : authUser ? "employee" : fallbackRole;
   const [view, setView] = useState<View>("landing");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedDepartment, setSelectedDepartment] = useState("Tất cả");
@@ -210,6 +215,7 @@ export default function Home() {
   const [initiativeMode, setInitiativeMode] = useState<"list" | "form">("list");
   const [selectedInitiative, setSelectedInitiative] = useState<Initiative | null>(null);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [showLoginForm, setShowLoginForm] = useState(false);
   const [showWordPreview, setShowWordPreview] = useState(false);
   const [tablePulse, setTablePulse] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -396,7 +402,22 @@ export default function Home() {
     if (targetView) setView(targetView);
   }
 
+  function openLoginForm() {
+    setShowLoginPrompt(false);
+    setShowLoginForm(true);
+    setMobileOpen(false);
+  }
+
+  function handleLoginSuccess() {
+    setShowLoginForm(false);
+    void refreshInitiatives();
+  }
+
   function loginAdmin() {
+    if (isSupabaseMode) {
+      openLoginForm();
+      return;
+    }
     setRole("admin");
     setView("admin");
     setMobileOpen(false);
@@ -404,12 +425,17 @@ export default function Home() {
   }
 
   function loginEmployee() {
+    if (isSupabaseMode) {
+      openLoginForm();
+      return;
+    }
     setRole("employee");
     setShowLoginPrompt(false);
     setMobileOpen(false);
   }
 
   function logout() {
+    if (isSupabaseMode) void authLogout().then(refreshInitiatives);
     setRole("guest");
     setView("landing");
     setMobileOpen(false);
@@ -713,6 +739,8 @@ export default function Home() {
         />
       )}
 
+      {view === "admin" && isAdmin && isSupabaseMode && <UserManagement />}
+
       {selectedInitiative && (
         <DetailDrawer
           item={selectedInitiative}
@@ -731,6 +759,14 @@ export default function Home() {
         <LoginPrompt
           close={() => setShowLoginPrompt(false)}
           login={loginEmployee}
+        />
+      )}
+
+      {showLoginForm && (
+        <LoginDialog
+          close={() => setShowLoginForm(false)}
+          onSuccess={handleLoginSuccess}
+          signIn={loginWithPassword}
         />
       )}
 
@@ -853,7 +889,7 @@ function Navigation({
               <span className="rounded-md bg-white px-3 py-2 text-sm font-bold text-[var(--muted)]">
                 {roleLabel}
               </span>
-              {!isAdmin && (
+              {!isAdmin && !isSupabaseMode && (
                 <button
                   className="hidden rounded-md border border-[var(--line)] bg-white px-3 py-2 text-xs font-black text-[var(--muted)] 2xl:block"
                   onClick={loginAdmin}
@@ -925,7 +961,7 @@ function Navigation({
               </div>
             ) : (
               <div className="mt-2 grid gap-2">
-                {!isAdmin && (
+                {!isAdmin && !isSupabaseMode && (
                   <button className="rounded-md border border-[var(--line)] px-4 py-3 text-sm font-black text-[var(--muted)]" onClick={loginAdmin}>
                     Chuyển sang Admin
                   </button>

@@ -1,3 +1,5 @@
+import { isSupabaseMode } from "@/lib/dataSource";
+import * as supabaseInitiatives from "@/lib/supabase/initiatives";
 import type { Initiative } from "@/lib/types";
 
 import { get, postForm, postJson } from "./client";
@@ -22,6 +24,7 @@ type InitiativeListResponse = {
 export async function fetchInitiatives(
   filters: InitiativeFilters = {},
 ): Promise<InitiativeListResponse> {
+  if (isSupabaseMode) return supabaseInitiatives.fetchInitiatives(filters);
   const params: Record<string, string | undefined> = {
     page: filters.page?.toString(),
     pageSize: filters.pageSize?.toString(),
@@ -34,10 +37,12 @@ export async function fetchInitiatives(
 }
 
 export async function submitInitiative(formData: FormData): Promise<Initiative> {
+  if (isSupabaseMode) return supabaseInitiatives.submitInitiative(formData);
   return postForm<Initiative>("/api/v1/initiatives", formData);
 }
 
 export async function likeInitiative(id: number): Promise<Initiative> {
+  if (isSupabaseMode) return supabaseInitiatives.likeInitiative(id);
   return postJson<Initiative>(`/api/v1/initiatives/${id}/interest`, {});
 }
 

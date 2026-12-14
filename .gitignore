@@ -48,3 +48,6 @@ next-env.d.ts
 # ── Testing ──────────────────────────────────────────────────────
 coverage/
 htmlcov/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
